@@ -238,7 +238,9 @@ async function createDeliveryRideForOrder(order, store, io) {
     },
     dropoff: {
       address: (order.deliveryAddress && (order.deliveryAddress.street || order.deliveryAddress.city)) || 'Adrès livrezon',
-      coordinates: (order.deliveryAddress && order.deliveryAddress.coordinates) || { type: 'Point', coordinates: [dLng, dLat] }
+      coordinates: (order.deliveryAddress && order.deliveryAddress.coordinates) || { type: 'Point', coordinates: [dLng, dLat] },
+      // 29 Nov 2026: the customer's delivery instructions (gate, landmark...) reach the driver
+      notes: String((order.deliveryAddress && order.deliveryAddress.notes) || order.notes || '').slice(0, 300)
     },
     items: (order.items || []).map(function (i) { return { name: i.name, quantity: i.quantity, price: i.price, store: store.name }; }),
     distanceKm: Math.round(distanceKm * 10) / 10,
