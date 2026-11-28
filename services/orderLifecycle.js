@@ -162,7 +162,7 @@ async function merchantAdvance(order, to, actor, io) {
     try { await require('./deliveryDispatch').createDeliveryRideForOrder(r, store, io); }
     catch (e) { console.error('[DISPATCH] ' + r.orderNumber + ':', e.message); }
   }
-  push(r.customer, 'Kòmand #' + r.orderNumber, { confirmed: 'Machann nan aksepte kòmand ou.', preparing: 'Kòmand ou ap prepare.', ready: r.deliveryType === 'delivery' ? 'Kòmand ou pare. N ap chèche yon chofè.' : 'Kòmand ou pare. Ou ka vin chèche l.' }[to] || to,
+  push(r.customer, 'Kòmand #' + r.orderNumber, { confirmed: 'Machann nan aksepte kòmand ou.', preparing: 'Kòmand ou ap prepare.', ready: r.deliveryType === 'delivery' ? 'Kòmand ou pare. N ap chèche yon chofè.' : r.deliveryType === 'dine_in' ? 'Kòmand ou pare. Y ap sèvi w nan tab ' + r.tableNumber + '.' : 'Kòmand ou pare. Ou ka vin chèche l.' }[to] || to,
     { url: '/order-status.html?id=' + r._id });
   return { ok: true, order: r };
 }

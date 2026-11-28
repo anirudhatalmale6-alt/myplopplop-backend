@@ -36,9 +36,11 @@ const orderSchema = new mongoose.Schema({
   // Delivery
   deliveryType: {
     type: String,
-    enum: ['delivery', 'pickup'],
+    /* 29 Nov 2026: 'dine_in' = eaten at the restaurant (table QR). Like 'pickup' it never sends a driver. */
+    enum: ['delivery', 'pickup', 'dine_in'],
     default: 'delivery'
   },
+  tableNumber: { type: String, default: '' },     // dine_in only: the table printed on the restaurant's QR card
   deliveryAddress: {
     street: String,
     city: String,

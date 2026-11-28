@@ -51,6 +51,25 @@ router.post('/', protect, [
         message: 'Biznis sa a se yon biznis sèvis: pran randevou sou paj li. / This is a service business - book an appointment on its page.' });
     }
 
+    /* 29 Nov 2026: how the customer gets the food. Only these three, and only where the shop offers it:
+       a pickup needs "Kliyan ka vin chèche" (selfPickup), dine-in is for restaurants (the table QR). Neither one
+       ever carries a delivery fee or calls a MsouWout driver (lifecycle dispatches 'delivery' only). */
+    var dType = req.body.deliveryType || 'delivery';
+    if (['delivery', 'pickup', 'dine_in'].indexOf(dType) === -1) {
+      return res.status(400).json({ success: false, code: 'bad_delivery_type', message: 'Invalid delivery type' });
+    }
+    var dOpts = store.deliveryOptions || {};
+    if (dType === 'pickup' && dOpts.selfPickup === false) {
+      return res.status(400).json({ success: false, code: 'no_pickup', message: 'Boutik sa a pa fè "vin chèche". / This shop does not offer pickup.' });
+    }
+    if (dType === 'dine_in' && store.category !== 'restaurant') {
+      return res.status(400).json({ success: false, code: 'no_dine_in', message: 'Se sèlman restoran ki sèvi sou plas. / Dine-in is for restaurants only.' });
+    }
+    var tableNumber = dType === 'dine_in' ? String(req.body.tableNumber || '').replace(/[^0-9A-Za-z \-]/g, '').trim().slice(0, 8) : '';
+    if (dType === 'dine_in' && !tableNumber) {
+      return res.status(400).json({ success: false, code: 'table_required', message: 'Ki tab? / Which table?' });
+    }
+
     // Build order items with current prices
     var orderItems = [];
     var subtotal = 0;
@@ -89,7 +108,7 @@ router.post('/', protect, [
     }
 
     var deliveryFee = 0;
-    if (req.body.deliveryType === 'delivery') {
+    if (dType === 'delivery') {
       deliveryFee = store.deliveryOptions.deliveryFee || 0;
       if (store.deliveryOptions.freeDeliveryMin > 0 && subtotal >= store.deliveryOptions.freeDeliveryMin) {
         deliveryFee = 0;
@@ -164,8 +183,9 @@ router.post('/', protect, [
       customer: req.user._id,
       store: store._id,
       items: orderItems,
-      deliveryType: req.body.deliveryType || 'delivery',
-      deliveryAddress: req.body.deliveryAddress || {},
+      deliveryType: dType,
+      tableNumber: tableNumber,
+      deliveryAddress: dType === 'delivery' ? (req.body.deliveryAddress || {}) : { street: dType === 'dine_in' ? 'Table ' + tableNumber : 'Pickup', notes: (req.body.deliveryAddress && req.body.deliveryAddress.notes) || '' },
       deliveryFee: deliveryFee,
       serviceFee: serviceFee,
       subtotal: subtotal,
@@ -393,11 +413,11 @@ router.post('/:id/complete-pickup', protect, async function(req, res) {
     if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
     var store = await Store.findById(order.store);
     if (!store || String(store.owner) !== String(req.user._id)) return res.status(403).json({ success: false, message: 'Not authorized' });
-    if (order.deliveryType !== 'pickup') return res.status(409).json({ success: false, message: 'A delivery order is completed by the driver with the customer\'s code.' });
+    if (order.deliveryType !== 'pickup' && order.deliveryType !== 'dine_in') return res.status(409).json({ success: false, message: 'A delivery order is completed by the driver with the customer\'s code.' });
     if (order.status !== 'ready') return res.status(409).json({ success: false, message: 'Mark the order ready first.' });
     var pin = await lifecycle.checkPin(order, req.body.pin);
     if (!pin.ok) return res.status(pin.code).json({ success: false, message: pin.message });
-    var out = await lifecycle.completeDelivery(order, { via: 'pickup_pin', actor: req.user });
+    var out = await lifecycle.completeDelivery(order, { via: order.deliveryType === 'dine_in' ? 'dine_in_pin' : 'pickup_pin', actor: req.user });
     if (!out.ok) return res.status(out.code).json({ success: false, message: out.message });
     res.json({ success: true, data: publicOrder(out.order, 'other') });
   } catch (err) {
@@ -449,6 +469,10 @@ router.put('/:id/assign-rider', protect, authorize('admin'), async function(req,
     var order = await Order.findById(req.params.id);
     if (!order) {
       return res.status(404).json({ success: false, message: 'Order not found' });
+    }
+    // 29 Nov 2026: a pickup or a dine-in order never gets a driver
+    if (order.deliveryType !== 'delivery') {
+      return res.status(409).json({ success: false, code: 'not_delivery', message: 'This order is not a delivery (pickup / dine-in).' });
     }
     var rider = await User.findById(req.body.riderId).select('role isActive');
     // The approved driver PROFILE decides (checked just below); the account's

@@ -99,6 +99,24 @@ router.get('/:id', async function(req, res) {
 });
 
 // ─── CREATE STORE (merchant) ───
+/* 29 Nov 2026: the shop's GPS pin ("📍 Use my position" on sign-up and Settings). Only a point inside Haiti is kept;
+   anything else (no pin, [0,0], a typo, a spoofed value) leaves the previous pin untouched - and a Settings save that
+   only edits the street can never wipe the pin, because a missing point keeps the old one. */
+function inHaiti(lng, lat) { return isFinite(lng) && isFinite(lat) && lat >= 17.9 && lat <= 20.2 && lng >= -74.6 && lng <= -71.5; }
+function cleanAddress(a, prev) {
+  a = a || {}; prev = (prev && prev.toObject ? prev.toObject() : prev) || {};
+  var out = {
+    street: String(a.street != null ? a.street : (prev.street || '')).slice(0, 200),
+    city: String(a.city != null ? a.city : (prev.city || '')).slice(0, 100),
+    department: String(a.department != null ? a.department : (prev.department || '')).slice(0, 100)
+  };
+  var c = a.coordinates && a.coordinates.coordinates;
+  var lng = c && Number(c[0]), lat = c && Number(c[1]);
+  if (c && inHaiti(lng, lat)) out.coordinates = { type: 'Point', coordinates: [Math.round(lng * 1e6) / 1e6, Math.round(lat * 1e6) / 1e6] };
+  else if (prev.coordinates && prev.coordinates.coordinates) out.coordinates = { type: 'Point', coordinates: prev.coordinates.coordinates };
+  return out;
+}
+
 router.post('/', protect, [
   body('name').trim().notEmpty().withMessage('Store name is required'),
   body('category').isIn(['restaurant', 'supermarket', 'hardware', 'pharmacy', 'wholesale', 'retail', 'bakery', 'other', 'beauty', 'health', 'services'])
@@ -136,7 +154,7 @@ router.post('/', protect, [
       category: req.body.category,
       phone: req.body.phone || user.phone,
       email: req.body.email || user.email,
-      address: req.body.address || {},
+      address: cleanAddress(req.body.address),
       logo: req.body.logo || '',
       coverImage: req.body.coverImage || '',
       deliveryOptions: req.body.deliveryOptions || {},
@@ -366,7 +384,8 @@ router.put('/:id', protect, async function(req, res) {
         message: 'A pharmacy needs a verified Patente and the MSPP authorisation first.' });
     }
     allowed.forEach(function(field) {
-      if (req.body[field] !== undefined) store[field] = req.body[field];
+      if (req.body[field] === undefined) return;
+      store[field] = field === 'address' ? cleanAddress(req.body.address, store.address) : req.body[field];
     });
 
     // The partner who introduced the merchant is set once, at sign-up, and is
@@ -527,7 +546,8 @@ router.post('/:storeId/products', protect, [
       images: req.body.images || [],
       unit: req.body.unit || 'piece',
       stockQuantity: req.body.stockQuantity || -1,
-      inStock: req.body.inStock !== false
+      inStock: req.body.inStock !== false,
+      isFeatured: req.body.isFeatured === true    // 29 Nov 2026: "⭐ Plat du jou"
     });
 
     store.stats.totalProducts += 1;
