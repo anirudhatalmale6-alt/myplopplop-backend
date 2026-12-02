@@ -440,6 +440,49 @@ router.patch('/stores/:id', async (req, res) => {
   }
 });
 
+/* ═══ 2 Dec 2026 (Jeffery): Jennifer activates and manages DESIGNER BOUTIQUES from the console, no developer.
+   Same cleaning as the merchant's own editor (utils/designer.js). Console code required (router.use above). ═══ */
+const Product = require('../models/Product');
+const designerProfile = require('../utils/designer');
+router.get('/designer/stores', async (req, res) => {
+  try {
+    const q = String(req.query.search || '').trim().slice(0, 60);
+    const filter = q ? { $or: [{ name: { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' } }, { slug: { $regex: q.replace(/[^a-z0-9-]/gi, ''), $options: 'i' } }] } : { 'designer.enabled': true };
+    const rows = await Store.find(filter).select('name slug status category logo designer.enabled designer.name owner').populate('owner', 'name phone').sort({ 'designer.enabled': -1, createdAt: -1 }).limit(30).lean();
+    res.json({ success: true, stores: rows });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+router.get('/designer/stores/:id', async (req, res) => {
+  try {
+    const store = await Store.findById(req.params.id).select('name slug status category phone logo coverImage designer').lean();
+    if (!store) return res.status(404).json({ error: 'Store not found' });
+    const products = await Product.find({ store: store._id }).select('name price badge collection images isActive inStock').sort({ createdAt: -1 }).limit(300).lean();
+    res.json({ success: true, store, products: products.map(p => ({ _id: p._id, name: p.name, price: p.price, badge: p.badge || '', collection: p.collection || '',
+      image: (p.images || [])[0] || '', photos: (p.images || []).length, isActive: p.isActive !== false, inStock: p.inStock !== false })) });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+router.put('/designer/stores/:id', async (req, res) => {
+  try {
+    const store = await Store.findById(req.params.id);
+    if (!store) return res.status(404).json({ error: 'Store not found' });
+    if (req.body.designer !== undefined) store.designer = designerProfile.clean(req.body.designer, store.designer && store.designer.toObject ? store.designer.toObject() : store.designer);
+    if (req.body.coverImage !== undefined) store.coverImage = designerProfile.img(req.body.coverImage);
+    await store.save();
+    console.log('[CONSOLE] designer boutique saved for ' + store.slug + ' enabled=' + !!(store.designer && store.designer.enabled));
+    res.json({ success: true, designer: store.designer, coverImage: store.coverImage || '' });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+router.put('/designer/products/:id', async (req, res) => {
+  try {
+    const p = await Product.findById(req.params.id);
+    if (!p) return res.status(404).json({ error: 'Product not found' });
+    if (req.body.badge !== undefined) p.badge = designerProfile.badge(req.body.badge);
+    if (req.body.collection !== undefined) p.collection = designerProfile.str(req.body.collection, 60);
+    await p.save();
+    res.json({ success: true, product: { _id: p._id, badge: p.badge, collection: p.collection } });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 router.get('/koutye', async (req, res) => {
   try {
     const { status, search, page = 1 } = req.query;
