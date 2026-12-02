@@ -68,7 +68,10 @@ const productSchema = new mongoose.Schema({
     enum: ['manual', 'csv', 'odoo'],
     default: 'manual'
   },
-  lastSyncedAt: Date
+  lastSyncedAt: Date,
+  /* 2 Dec 2026 (Zeelee, designer boutique): a fashion piece's place in the boutique */
+  badge: { type: String, enum: ['', 'new', 'limited', 'unique'], default: '' },
+  collection: { type: String, trim: true, maxlength: 60, default: '' }
 }, {
   timestamps: true
 });

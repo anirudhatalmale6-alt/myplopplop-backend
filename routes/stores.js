@@ -17,6 +17,7 @@ const { protect, authorize } = require('../middleware/auth');
 const referralService = require('../services/referral');
 const merchantVerify = require('../services/merchantVerify');
 const MerchantDocument = require('../models/MerchantDocument');
+const designerProfile = require('../utils/designer');
 
 // ─── GET ALL ACTIVE STORES (public) ───
 router.get('/', async function(req, res) {
@@ -33,7 +34,7 @@ router.get('/', async function(req, res) {
     }
 
     var stores = await Store.find(query)
-      .select('name slug category logo coverImage rating stats address deliveryOptions isFeatured isVerified status trust')
+      .select('name slug category logo coverImage rating stats address deliveryOptions isFeatured isVerified status trust designer.enabled designer.name')
       .sort({ isFeatured: -1, 'rating.average': -1 })
       .skip((page - 1) * limit)
       .limit(limit);
@@ -387,6 +388,10 @@ router.put('/:id', protect, async function(req, res) {
       if (req.body[field] === undefined) return;
       store[field] = field === 'address' ? cleanAddress(req.body.address, store.address) : req.body[field];
     });
+    /* 2 Dec 2026: the designer boutique profile, cleaned (utils/designer.js) */
+    if (req.body.designer !== undefined) {
+      store.designer = designerProfile.clean(req.body.designer, store.designer && store.designer.toObject ? store.designer.toObject() : store.designer);
+    }
 
     // The partner who introduced the merchant is set once, at sign-up, and is
     // not something a later edit can quietly reassign.
@@ -547,7 +552,9 @@ router.post('/:storeId/products', protect, [
       unit: req.body.unit || 'piece',
       stockQuantity: req.body.stockQuantity || -1,
       inStock: req.body.inStock !== false,
-      isFeatured: req.body.isFeatured === true    // 29 Nov 2026: "⭐ Plat du jou"
+      isFeatured: req.body.isFeatured === true,   // 29 Nov 2026: "⭐ Plat du jou"
+      badge: designerProfile.badge(req.body.badge),
+      collection: designerProfile.str(req.body.collection, 60)
     });
 
     store.stats.totalProducts += 1;
@@ -623,6 +630,8 @@ router.put('/products/:productId', protect, async function(req, res) {
     allowed.forEach(function(field) {
       if (req.body[field] !== undefined) product[field] = req.body[field];
     });
+    if (req.body.badge !== undefined) product.badge = designerProfile.badge(req.body.badge);
+    if (req.body.collection !== undefined) product.collection = designerProfile.str(req.body.collection, 60);
 
     await product.save();
     res.json({ success: true, data: product });

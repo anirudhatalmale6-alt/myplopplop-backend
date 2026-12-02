@@ -93,6 +93,21 @@ const storeSchema = new mongoose.Schema({
     default: 'active'
   },
   isVerified: { type: Boolean, default: false },
+  /* 2 Dec 2026 (Jeffery, Zeelee by Michel Chataigne): the premium DESIGNER BOUTIQUE template. When enabled,
+     the shop opens as boutique.html (portrait, biography, achievements, videos, lookbook). Reusable for any
+     designer: the merchant fills it in Settings. Cleaned by utils/designer.js before it is saved. */
+  designer: {
+    enabled: { type: Boolean, default: false },
+    name: String,
+    tagline: { kr: String, fr: String, en: String },
+    portrait: String,
+    bio: { kr: String, fr: String, en: String },
+    achievements: [String],
+    videos: [{ _id: false, url: String, title: String }],
+    gallery: [String],
+    whatsapp: String,
+    accent: String
+  },
   /* 4 Nov 2026 (Jeffery, "MYPLOPPLOP — YES, APPROVED"): a business an Ajan registers from LajanMaker waits
      for Jennifer (status 'pending', not public, no orders) until she approves it. Absent on stores created
      before that - those stay exactly as they were (review.* is only her note on them). Hidden from every
